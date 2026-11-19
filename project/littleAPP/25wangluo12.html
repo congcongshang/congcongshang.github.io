@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0,user-scalable=no">
+    <title>班级考勤点名工具（手机触屏版）</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            max-width: 900px;
+            margin: 16px auto;
+            padding: 0 12px;
+            background: #f5f7fa;
+        }
+        .title {
+            text-align: center;
+            color: #333;
+            margin-bottom:12px;
+            font-size: 22px;
+        }
+        .hint-text{
+            font-size:13px;
+            color:#666;
+            text-align:center;
+            margin-bottom:10px;
+        }
+        .info-panel{
+            background:#fff;
+            padding:14px;
+            border-radius:8px;
+            margin-bottom:14px;
+            box-shadow:0 2px 6px rgba(0,0,0,0.07);
+        }
+        .info-row{
+            display:flex;
+            gap:8px;
+            flex-wrap:wrap;
+            margin-bottom:8px;
+        }
+        .info-row label{
+            width:80px;
+            line-height:34px;
+            font-size:14px;
+        }
+        .info-row input{
+            flex:1;
+            min-width:130px;
+            padding:7px 9px;
+            border:1px solid #ccc;
+            border-radius:4px;
+            font-size:14px;
+        }
+        .tool-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom:14px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding:9px 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size:14px;
+            transition: 0.2s;
+        }
+        #genTemplateBtn{
+            background:#e6a23c;
+            color:white;
+        }
+        #copyTemplateBtn{
+            background:#409eff;
+            color: white;
+        }
+        #resetAllBtn{
+            background:#f56c6c;
+            color:#fff;
+        }
+        button:active {
+            opacity: 0.85;
+        }
+        .name-list {
+            columns: auto;
+            column-width: 145px;
+            column-gap:10px;
+        }
+        .name-item {
+            background: white;
+            padding:9px 10px;
+            border-radius:6px;
+            box-shadow:0 2px 4px rgba(0,0,0,0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap:6px;
+            user-select: none;
+            margin-bottom:8px;
+            break-inside: avoid;
+        }
+        .name-item span.name-text{
+            flex:1;
+            font-size:14px;
+        }
+        .status-tag{
+            padding:2px 5px;
+            border-radius:4px;
+            font-size:11px;
+            color:#fff;
+            white-space:nowrap;
+        }
+        .status-ok{
+            background:#67c23a;
+        }
+        .status-leave{
+            background:#e6a23c;
+        }
+        .status-absent{
+            background:#f56c6c;
+        }
+        .status-late{
+            background:#ff9500;
+        }
+        .tip {
+            margin-top:10px;
+            text-align: center;
+            font-size:14px;
+            min-height:20px;
+        }
+        .preview-area{
+            background:#fff;
+            padding:12px;
+            border-radius:8px;
+            margin:12px 0;
+            white-space:pre-wrap;
+            min-height:130px;
+            border:1px solid #ddd;
+            font-size:14px;
+        }
+        /* 状态选择浮窗 */
+        .pop-mask{
+            position:fixed;
+            left:0;top:0;right:0;bottom:0;
+            background:rgba(0,0,0,0.25);
+            display:none;
+            align-items:center;
+            justify-content:center;
+            z-index:999;
+        }
+        .pop-box{
+            background:#fff;
+            padding:16px;
+            border-radius:10px;
+            display:flex;
+            gap:10px;
+            flex-wrap:wrap;
+            max-width:300px;
+        }
+        .pop-box button{
+            flex:1;
+            min-width:110px;
+            padding:10px;
+        }
+        /* Toast居中提示 */
+        .toast{
+            position:fixed;
+            left:50%;
+            top:45%;
+            transform:translate(-50%,-50%);
+            background:rgba(0,0,0,0.75);
+            color:#fff;
+            padding:12px 20px;
+            border-radius:8px;
+            z-index:1000;
+            display:none;
+            font-size:15px;
+        }
+    </style>
+</head>
+<body>
+    <h1 class="title">班级考勤点名工具（手机触屏版）</h1>
+    <div class="hint-text">💡点击学生姓名，弹出菜单选择状态</div>
+
+    <div class="info-panel">
+        <div class="info-row">
+            <label>上课时间：</label>
+            <input id="inputDateTime" readonly placeholder="自动生成时间">
+        </div>
+        <div class="info-row">
+            <label>教室：</label>
+            <input id="inputRoom" placeholder="填写上课教室">
+        </div>
+        <div class="info-row">
+            <label>班级：</label>
+            <input id="inputClass" placeholder="填写上课班级">
+        </div>
+        <div class="info-row">
+            <label>课程名称：</label>
+            <input id="inputCourse" placeholder="填写课程名称">
+        </div>
+        <div class="info-row">
+            <label>任课教师：</label>
+            <input id="inputTeacher" placeholder="输入教师姓名">
+        </div>
+    </div>
+
+    <div class="tool-bar">
+        <button id="refreshTimeBtn">🕒刷新当前时间节次</button>
+        <button id="genTemplateBtn">📝生成考勤模板</button>
+        <button id="copyTemplateBtn">📋复制模板文本</button>
+        <button id="resetAllBtn">🔄全部重置</button>
+    </div>
+
+    <div class="preview-area" id="previewBox">生成后考勤模板会显示在这里</div>
+
+    <div class="name-list" id="nameList"></div>
+
+    <div class="tip" id="tip"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- 状态弹窗 -->
+    <div class="pop-mask" id="popMask">
+        <div class="pop-box">
+            <button data-val="0" style="background:#67c23a;color:white">出勤</button>
+            <button data-val="3" style="background:#ff9500;color:white">迟到</button>
+            <button data-val="1" style="background:#e6a23c;color:white">请假</button>
+            <button data-val="2" style="background:#f56c6c;color:white">旷课</button>
+        </div>
+    </div>
+
+    <script>
+        // ===================== 在这里修改你的默认设置 =====================
+        const DEFAULT_TEACHER = "尚聪聪";
+        const DEFAULT_ROOM = "计算机机房十";
+        const DEFAULT_COURSE = "Python编程";
+        const DEFAULT_CLASS = "25网络1,25网络2";
+        // =================================================================
+
+        const studentNames =[
+            // "康丛璇","冶富成",
+            "彭志成","李怡清","常馨予","苏佳雪","赵梦涵",
+            "肖莹莹","贾静怡","张素雅","吕盈莹","李鑫蕊","王晨","彭婉婉",
+            "张子涵","刘馨阳","陈煜璇","邢紫涵","程旭雅","李晶怡","王瀚",
+            "王浩","田军阳","刘嘉成","界海龙","王子衡","郑金龙","闫根鑫",
+            "陈文翰","鹿鸣原","高瑞泽","苌轩骐","周锦冉","吴彪彪","陈培源",
+            "魏梓涵","李天浩","刘雨翔","任浩琪","张梦博","孟于博","刘松",
+            "原霖","董圣炎","马钦鹏","范得程","甘雪颖","于淑怡","王含冰",
+            "王梓冰","路潇涵","齐媛媛","陈思圆","赵一鸣","高舒畅","张诗晗",
+            "宋易薇","柴梦怡","贺梽熒","李雨晨","陈靖怡","李慧萍","王衔",
+            "卢润傑","孙孜涵","曹凯铖","张扬","姬江帆","马嘉驹","袁国栋",
+            "黄帅通","张文航","王万琪","闫烁","薛雨涵","陈常珅","梁宇阳",
+            "常浩然","朱宇航","贾会峰","李孟泽","韩晨昊","陈志远","杜东恒",
+            "程浩珂","肖益鸣","刘德振","夏嘉铭","李易林","孟钰涵","姚怡轩"
+        ];
+
+
+        // 0出勤，1请假，2旷课，3迟到
+        let studentStatus = {};
+        let currentEditName = "";
+
+        const nameList = document.getElementById("nameList");
+        const genTemplateBtn = document.getElementById("genTemplateBtn");
+        const copyTemplateBtn = document.getElementById("copyTemplateBtn");
+        const resetAllBtn = document.getElementById("resetAllBtn");
+        const refreshTimeBtn = document.getElementById("refreshTimeBtn");
+        const tip = document.getElementById("tip");
+        const previewBox = document.getElementById("previewBox");
+        const popMask = document.getElementById("popMask");
+        const popBtns = popMask.querySelectorAll("button");
+        const toast = document.getElementById("toast");
+
+        const inputDateTime = document.getElementById('inputDateTime');
+        const inputTeacher = document.getElementById('inputTeacher');
+        const inputRoom = document.getElementById('inputRoom');
+        const inputCourse = document.getElementById('inputCourse');
+        const inputClass = document.getElementById('inputClass');
+
+        const weekCn = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+
+        function showToast(msg){
+            toast.innerText = msg;
+            toast.style.display = "block";
+            setTimeout(()=>toast.style.display = "none", 1800);
+        }
+
+        function getClassPeriod(hour, minute){
+            const totalMin = hour * 60 + minute;
+            if(totalMin < 10*60){
+                return "第一、二节课";
+            }else if(totalMin < 16*60 +30){
+                return "第三、四节课";
+            }else if(totalMin <19*60){
+                return "第五、六节课";
+            }else{
+                return "第九、十节课";
+            }
+        }
+
+        function buildDateTimeText(){
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth()+1).padStart(2,'0');
+            const d = String(now.getDate()).padStart(2,'0');
+            const w = weekCn[now.getDay()];
+            const h = now.getHours();
+            const mi = now.getMinutes();
+            const period = getClassPeriod(h, mi);
+            return `${y}年${m}月${d}日，${w}，${period}`;
+        }
+
+        function initForm(){
+            inputDateTime.value = buildDateTimeText();
+            inputTeacher.value = DEFAULT_TEACHER;
+            inputRoom.value = DEFAULT_ROOM;
+            inputCourse.value = DEFAULT_COURSE;
+            inputClass.value = DEFAULT_CLASS;
+        }
+
+        function renderNames() {
+            nameList.innerHTML = "";
+            studentNames.forEach(name => {
+                if(studentStatus[name]===undefined) studentStatus[name]=0;
+                const item = document.createElement("div");
+                item.className = "name-item";
+                let statusText,statusClass;
+                switch(studentStatus[name]){
+                    case 1: statusText="请假";statusClass="status-leave";break;
+                    case 2: statusText="旷课";statusClass="status-absent";break;
+                    case 3: statusText="迟到";statusClass="status-late";break;
+                    default: statusText="出勤";statusClass="status-ok";
+                }
+                item.innerHTML = `
+                    <span class="name-text">${name}</span>
+                    <span class="status-tag ${statusClass}">${statusText}</span>
+                `;
+                item.addEventListener("click", ()=>{
+                    currentEditName = name;
+                    popMask.style.display = "flex";
+                });
+                nameList.appendChild(item);
+            });
+        }
+
+        popBtns.forEach(btn=>{
+            btn.onclick = function(){
+                const val = Number(this.dataset.val);
+                studentStatus[currentEditName] = val;
+                popMask.style.display = "none";
+                renderNames();
+            }
+        })
+        popMask.onclick = function(e){
+            if(e.target === popMask){
+                popMask.style.display = "none";
+            }
+        }
+
+        function getFilterStudents(){
+            const leaveList = [];
+            const absentList = [];
+            const lateList = [];
+            const presentList = [];
+            studentNames.forEach(n=>{
+                const s = studentStatus[n];
+                if(s===0) presentList.push(n);
+                if(s===1) leaveList.push(n);
+                if(s===2) absentList.push(n);
+                if(s===3) lateList.push(n);
+            })
+            return {
+                total:studentNames.length,
+                present:presentList,
+                leaveList,
+                absentList,
+                lateList
+            };
+        }
+
+        function buildTemplateText(){
+            const stat = getFilterStudents();
+            const dateTimeStr = inputDateTime.value || buildDateTimeText();
+            const teacher = inputTeacher.value || "未填写教师";
+            const room = inputRoom.value || "未填写教室";
+            const course = inputCourse.value || "未填写课程";
+            const classStr = inputClass.value || "未填写班级";
+
+            let text = `【课堂考勤记录】
+${dateTimeStr}
+课程：${course}
+地点：${room}
+班级：${classStr}
+任课教师：${teacher}
+
+应到人数：${stat.total}人
+实到人数：${stat.present.length + stat.lateList.length}人
+
+📌请假学生(${stat.leaveList.length}人)：
+${ stat.leaveList.length>0 ? stat.leaveList.join("、") : "无"}
+
+📌旷课学生(${stat.absentList.length}人)：
+${ stat.absentList.length>0 ? stat.absentList.join("、") : "无"}
+
+📌迟到学生(${stat.lateList.length}人)：
+${ stat.lateList.length>0 ? stat.lateList.join("、") : "无"}
+`;
+            return text;
+        }
+
+        function safeCopy(text) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.left = "-9999px";
+            document.body.appendChild(textArea);
+            textArea.select();
+            const ok = document.execCommand("copy");
+            document.body.removeChild(textArea);
+            return ok;
+        }
+
+        refreshTimeBtn.addEventListener("click",()=>{
+            inputDateTime.value = buildDateTimeText();
+            showToast("🕒时间已刷新");
+        })
+
+        genTemplateBtn.addEventListener('click',()=>{
+            const tpl = buildTemplateText();
+            previewBox.innerText = tpl;
+            showToast("✅模板已生成");
+        })
+
+        copyTemplateBtn.addEventListener('click',()=>{
+            const tpl = previewBox.innerText;
+            if(tpl.indexOf("生成后考勤模板会显示在这里")!==-1){
+                showToast("⚠️请先生成考勤模板");
+                return;
+            }
+            const ok = safeCopy(tpl);
+            if(ok){
+                showToast("✅复制成功！");
+            }else{
+                showToast("❌复制失败，请手动复制");
+            }
+        })
+
+        resetAllBtn.addEventListener("click", () => {
+            studentNames.forEach(n=>studentStatus[n]=0);
+            previewBox.innerText="生成后考勤模板会显示在这里";
+            renderNames();
+            showToast("🔄全部重置完成");
+        });
+
+        initForm();
+        renderNames();
+    </script>
+</body>
+</html>
+<!-- （注：内容由AI生成） -->
