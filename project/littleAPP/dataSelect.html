@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据筛查（学习版）</title>
+<!--
+  ============================================================
+  数据筛查网页 · 学习版（含二次处理）
+  ------------------------------------------------------------
+  整体流程：
+  【第一次筛查】
+  1. 从“被筛查数据”框按行读出一批数据；
+  2. 从“要筛查数据”框按行读出一批关键词；
+  3. 逐条判断：某行是否“包含”任意关键词；
+  4. 命中的行输出到结果框，并统计命中 / 未命中数量。
+
+  【第二次处理（对命中结果再加工）】
+  5. 对第一次筛出的命中行，按选定方式再整理：
+     - 按空格 / Tab / 逗号拆成多列（表格展示）；
+     - 提取 11 位手机号；
+     - 提取任意数字串（如电话号码、编号等）。
+
+  纯 HTML + CSS + 原生 JavaScript，无外部依赖，双击即可打开。
+  每一步都有中文注释，可按需修改。
+  ============================================================
+-->
+<style>
+/* 全局重置 */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  background: #f5f6f8;
+  color: #222;
+  padding: 20px;
+}
+a { text-decoration: none; color: inherit; }
+
+h1 { font-size: 18px; margin-bottom: 16px; }
+h2 { font-size: 15px; margin: 18px 0 10px; }
+
+.row { display: flex; gap: 16px; flex-wrap: wrap; }
+.col { flex: 1; min-width: 280px; }
+
+label { display: block; font-size: 14px; margin-bottom: 6px; font-weight: 600; }
+
+textarea {
+  width: 100%;
+  height: 200px;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 14px;
+  resize: vertical;
+  line-height: 1.6;
+}
+textarea:focus { outline: none; border-color: #4a7dff; }
+
+.bar { margin: 16px 0; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+button {
+  padding: 8px 20px;
+  border: none;
+  border-radius: 6px;
+  background: #4a7dff;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+button.ghost { background: #eee; color: #333; }
+button:hover { opacity: .9; }
+
+select {
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 14px;
+  background: #fff;
+}
+
+.check { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.stat { font-size: 13px; color: #666; }
+#result { background: #fafafa; }
+
+/* 二次处理结果表格 */
+table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }
+th, td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+th { background: #f0f3ff; white-space: nowrap; }
+td:first-child { color: #555; }
+
+/* 列头里的“复制本列”小按钮 */
+.copy-btn {
+  padding: 2px 8px;
+  font-size: 12px;
+  background: #fff;
+  color: #4a7dff;
+  border: 1px solid #4a7dff;
+  border-radius: 4px;
+  margin-left: 6px;
+  cursor: pointer;
+}
+.copy-btn:hover { opacity: .8; }
+
+.tip { margin-top: 16px; font-size: 13px; color: #555; line-height: 1.8; }
+.tip code { background: #eee; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<h1>数据筛查（模糊匹配 + 二次处理）</h1>
+
+<!-- ========== 第一次筛查：两个输入框 ========== -->
+<div class="row">
+  <div class="col">
+    <label>被筛查数据（每行一条）</label>
+    <textarea id="source" placeholder="粘贴需要被检查的一批数据，每行一条"></textarea>
+  </div>
+  <div class="col">
+    <label>要筛查数据（每行一个关键词）</label>
+    <textarea id="keywords" placeholder="粘贴用于匹配的关键词，每行一个"></textarea>
+  </div>
+</div>
+
+<div class="bar">
+  <button id="run">开始筛查</button>
+  <button id="clear" class="ghost">清空</button>
+  <label class="check">
+    <input type="checkbox" id="ignoreCase" checked> 忽略大小写
+  </label>
+  <span class="stat" id="stat"></span>
+</div>
+
+<label>筛查结果（命中的行）</label>
+<textarea id="result" readonly placeholder="命中的数据将输出到这里"></textarea>
+
+<!-- ========== 第二次处理：对命中结果再整理 ========== -->
+<h2>二次处理（对上面命中的行再拆分 / 提取）</h2>
+<div class="bar">
+  <select id="mode">
+    <option value="split-tab">分列：按 Tab 拆分</option>
+    <option value="split-space">分列：按空格拆分</option>
+    <option value="split-comma">分列：按逗号拆分</option>
+    <option value="phone">提取手机号（11 位）</option>
+    <option value="digits">提取数字串（电话 / 编号）</option>
+  </select>
+  <button id="process">开始二次处理</button>
+  <span class="stat" id="stat2"></span>
+</div>
+
+<!-- 二次处理结果渲染到这个容器里（表格） -->
+<div id="output"></div>
+
+<div class="tip">
+  <strong>逻辑说明：</strong>
+  ① 第一次按行拆分并模糊匹配，命中行存入结果框；
+  ② 二次处理直接复用第一次的命中行：分列按分隔符切开成多列；提取模式用正则把手机号 / 数字串挑出来；
+  ③ 分隔符、正则都在下面 <code>script</code> 里，注释标明了修改位置。
+</div>
+
+<script>
+/* ============================================================
+ * 一、工具函数：按 id 取页面元素
+ * ============================================================ */
+const $ = id => document.getElementById(id);
+
+
+/* ============================================================
+ * 二、拆分函数：把一大段文本拆成一条条数组
+ * 按行拆分，去首尾空格，过滤空行
+ * ============================================================ */
+function splitLines(text) {
+  return text
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+
+/* ============================================================
+ * 三、单行匹配：判断一行是否命中任意关键词
+ * 【改匹配方式就改这里的 includes】
+ *   包含：includes / 完全相等：=== / 开头：startsWith / 结尾：endsWith
+ * ============================================================ */
+function matchLine(line, keys, ignoreCase) {
+  const a = ignoreCase ? line.toLowerCase() : line;
+  return keys.some(k => {
+    const b = ignoreCase ? k.toLowerCase() : k;
+    return a.includes(b);
+  });
+}
+
+
+/* ============================================================
+ * 四、第一次筛查：点击“开始筛查”
+ * 用全局变量 lastHit 保存命中行，供二次处理复用
+ * ============================================================ */
+let lastHit = []; // 保存第一次命中的行
+
+$('run').onclick = () => {
+  const source = splitLines($('source').value);
+  const keys   = splitLines($('keywords').value);
+  const ignoreCase = $('ignoreCase').checked;
+
+  const hit = [], miss = [];
+
+  if (!keys.length) {
+    $('result').value = '';
+    $('stat').textContent = '请先填写要筛查的关键词';
+    return;
+  }
+
+  source.forEach(line => {
+    if (matchLine(line, keys, ignoreCase)) hit.push(line);
+    else miss.push(line);
+  });
+
+  lastHit = hit; // 存下来给二次处理用
+  $('result').value = hit.join('\n');
+  $('stat').textContent =
+    `共 ${source.length} 条，命中 ${hit.length} 条，未命中 ${miss.length} 条`;
+};
+
+
+/* ============================================================
+ * 五、二次处理：对命中行做拆分 / 提取
+ * ------------------------------------------------------------
+ * 5.1 分列函数：按选定分隔符把一行切成多列
+ *
+ * 参数：line —— 一行原始数据；mode —— 下拉选中的方式
+ * 返回：拆分后的列数组
+ * ============================================================ */
+function splitColumns(line, mode) {
+  if (mode === 'split-tab')        return line.split('\t');        // 按 Tab
+  if (mode === 'split-comma')      return line.split(/[,，]/);     // 按英文/中文逗号
+  return line.split(/\s+/);                                        // 默认按空格/空白
+}
+
+/* ============================================================
+ * 5.2 提取函数：用正则从一行里挑出目标内容
+ *
+ * 参数：line —— 一行原始数据；mode —— 下拉选中的方式
+ * 返回：提取到的结果数组（可能为空）
+ *
+ * 【正则说明，想改提取规则就改这里】
+ *   手机号： 1[3-9] 开头，后面 9 位数字 → /1[3-9]\d{9}/g
+ *   数字串： 一个或多个连续数字          → /\d+/g
+ * ============================================================ */
+function extractValues(line, mode) {
+  let reg;
+  if (mode === 'phone') {
+    reg = /1[3-9]\d{9}/g;   // 11 位手机号
+  } else {
+    reg = /\d+/g;           // 任意连续数字串
+  }
+  // match 找不到时返回 null，这里兜底成空数组
+  return line.match(reg) || [];
+}
+
+
+/* ============================================================
+ * 5.3 渲染表格：把二维数组画成 HTML 表格，插入 #output
+ *
+ * rows: 二维数组，rows[i][j] 表示第 i 行第 j 列
+ * headers: 列头名称数组
+ * ============================================================ */
+function renderTable(rows, headers) {
+  if (!rows.length) {
+    $('output').innerHTML = '<p style="color:#888;font-size:13px;">没有可处理的内容</p>';
+    return;
+  }
+  let html = '<table><thead><tr>';
+  // 每一列列头后面带一个“复制本列”按钮，data-col 记录列索引（从 0 开始）
+  headers.forEach((h, i) =>
+    html += `<th>${h}<button class="copy-btn" data-col="${i}">复制本列</button></th>`
+  );
+  html += '</tr></thead><tbody>';
+  rows.forEach(cols => {
+    html += '<tr>';
+    cols.forEach(c => html += `<td>${c}</td>`);
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  $('output').innerHTML = html;
+}
+
+
+/* ============================================================
+ * 5.3.1 复制一整列：把该列所有单元格按行拼成文本写入剪贴板
+ *
+ * 复制内容格式：每行一个单元格，用换行分隔（方便粘贴到表格/记事本）
+ * ============================================================ */
+
+/* 底层复制：优先用现代剪贴板接口，失败时用隐藏输入框降级 */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    // file:// 本地打开时 clipboard 接口可能不可用，走 execCommand 兜底
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+}
+
+/* 收集指定列的所有单元格文本并复制 */
+async function copyColumn(colIndex, btn) {
+  const rows = document.querySelectorAll('#output tbody tr');
+  const texts = [];
+  rows.forEach(tr => {
+    const td = tr.children[colIndex]; // 取该行第 colIndex 个单元格
+    if (td) texts.push(td.innerText.trim());
+  });
+  await copyText(texts.join('\n'));
+
+  // 按钮短暂提示“已复制”，再恢复原样
+  const old = btn.textContent;
+  btn.textContent = '已复制';
+  setTimeout(() => btn.textContent = old, 1200);
+}
+
+/* 事件委托：在结果容器上监听点击，识别“复制本列”按钮 */
+$('output').addEventListener('click', e => {
+  const btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  copyColumn(Number(btn.dataset.col), btn);
+});
+
+
+/* ============================================================
+ * 5.4 二次处理主流程：点击“开始二次处理”
+ * ============================================================ */
+$('process').onclick = () => {
+  const mode = $('mode').value;
+
+  // 还没做第一次筛查，提示先筛查
+  if (!lastHit.length) {
+    $('output').innerHTML = '';
+    $('stat2').textContent = '请先点击“开始筛查”，得到命中结果';
+    return;
+  }
+
+  // 判断是不是“分列”模式
+  const isSplit = mode.startsWith('split-');
+  const rows = [];
+
+  if (isSplit) {
+    // 分列：每行切成多列
+    lastHit.forEach(line => {
+      rows.push(splitColumns(line, mode));
+    });
+    // 列头按“第1列、第2列…”自动生成，列数取最多的那一行
+    const maxLen = Math.max(...rows.map(r => r.length), 0);
+    const headers = Array.from({ length: maxLen }, (_, i) => `第${i + 1}列`);
+    renderTable(rows, headers);
+  } else {
+    // 提取：两列展示，左边原始行，右边提取到的号码
+    lastHit.forEach(line => {
+      const vals = extractValues(line, mode);
+      rows.push([line, vals.join('、')]); // 多个结果用顿号连接
+    });
+    renderTable(rows, ['原始行', '提取结果']);
+  }
+
+  $('stat2').textContent = `已处理 ${lastHit.length} 行`;
+};
+
+
+/* ============================================================
+ * 六、清空按钮：清空所有内容
+ * ============================================================ */
+$('clear').onclick = () => {
+  $('source').value = '';
+  $('keywords').value = '';
+  $('result').value = '';
+  $('stat').textContent = '';
+  $('output').innerHTML = '';
+  $('stat2').textContent = '';
+  lastHit = [];
+};
+
+
+/* ============================================================
+ * 附：常见修改指南
+ * ------------------------------------------------------------
+ * 1. 想新增一种分隔符（如竖线 |）：
+ *    在 splitColumns 里加判断：return line.split(/[|]/);
+ *
+ * 2. 想提取座机号（如 0375-1234567）：
+ *    在 extractValues 里写新正则，例如 /0\d{2,3}-?\d{7,8}/g
+ *
+ * 3. 想把提取结果导出为纯文本：
+ *    提取模式下不用表格，直接 vals.join('\n') 写到结果文本框即可。
+ *
+ * 4. 想只保留有提取结果的行：
+ *    提取模式里加判断，vals 为空就不 push 进 rows。
+ *
+ * 5. 想改复制格式（如用逗号分隔而不是换行）：
+ *    把 copyColumn 里 texts.join('\n') 改成 texts.join(',')。
+ * ============================================================ */
+</script>
+</body>
+</html>
+<!-- （注：内容由AI生成） -->
